@@ -8,7 +8,7 @@ Flightpath runs alongside Claude Code and turns each session into a live, explor
 
 **No added token cost.** Flightpath never adds anything to Claude's context. Recording is silent, and its commands are answered on your machine without ever reaching the model. Each session shows Flightpath's own token overhead, so you can verify it yourself.
 
-**Local only.** All data stays on your machine. Flightpath never touches your project files or changes what Claude sees.
+**Local only.** Everything Flightpath records stays on your machine. Flightpath never touches your project files or changes what Claude sees.
 
 ## Install
 
@@ -61,6 +61,8 @@ Flightpath reviews the session as it runs and surfaces concrete improvements, ea
 - `/flightpath:forget` deletes a session, and recordings older than your retention setting are removed automatically.
 
 Details: [privacy](docs/privacy.md).
+
+Once a day, Flightpath sends one anonymous usage count so we can see it is being used: a random install ID, the day, the versions, the OS and the chip, and nothing from your sessions. Details: [anonymous usage](docs/anonymous-usage.md).
 
 ## Commands
 

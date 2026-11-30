@@ -2,6 +2,10 @@
 
 What each release of Flightpath does, newest first.
 
+## Unreleased
+
+- Flightpath now sends one anonymous usage count a day, so we can see it is being used, and on which platforms and versions: a random install ID, the day, the Flightpath and Claude Code versions, and the OS and chip. Nothing from your sessions is ever sent, and your recordings still never leave your machine. The full list of what is sent, and what is never sent, is in [anonymous usage](docs/anonymous-usage.md).
+
 ## 1.1.0
 
 - Share a session's numbers as an image: the Share button in the

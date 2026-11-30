@@ -88,8 +88,9 @@ When the daemon starts, it also imports transcripts of sessions the hooks did no
 
 ## What leaves your computer
 
-Nothing. Flightpath sends no analytics, crash reports or update checks, and it contacts no server of ours or anyone else's.
+Your recordings never leave your computer. Flightpath sends no crash reports and makes no update checks. The one thing it sends anywhere is a single anonymous usage count a day, listed field by field in [anonymous usage](anonymous-usage.md): a random install ID, the day, the Flightpath and Claude Code versions, and the OS and chip. It carries nothing from your sessions.
 
+- Once a day, the daemon sends that count to our collector with one HTTPS request. If it fails or takes longer than two seconds, nothing is shown, nothing changes, and it is not retried until the next day.
 - The hook script reaches the daemon with a plain socket connection to `127.0.0.1`.
 - The daemon listens on `127.0.0.1` only, on port 4747 or the next free port above it (up to 20 tries). The port is a setting.
 - The daemon answers a request only if its `Host` header is `127.0.0.1`, `localhost` or `::1`. Everything except the view's pages and scripts also needs the install's token, sent in the `x-flightpath-token` header. The token is 32 random bytes, created on first run and stored in the `token` file, so any program that can read your data folder can read it.
@@ -97,17 +98,13 @@ Nothing. Flightpath sends no analytics, crash reports or update checks, and it c
 - The view, served by the daemon, requests only addresses on the daemon itself. It has two plain links to Claude Code's documentation; the view makes no request to them.
 - The plugin installs no packages. The libraries the view uses are bundled into it, and they make no requests either.
 
-You can check this yourself. From the repository root, this search finds no use of `https`, `tls`, `dns`, `dgram`, `fetch(` or WebSocket in the plugin's source:
+You can check this yourself. From the repository root, this search lists every use of a network module in the plugin's source:
 
 ```
-grep -rnE 'node:(https|http2|tls|dns|dgram)|fetch\(|WebSocket|XMLHttpRequest' packages/flightpath/src
+grep -rnE 'node:(net|https|http|http2|tls|dns|dgram)|fetch\(|WebSocket|XMLHttpRequest' packages/flightpath/src
 ```
 
-and this one finds the only three places that open a connection (`hook.ts` with `node:net`; `daemon/server.ts` and `command-handler.ts` with `node:http`). Each connects to or listens on `127.0.0.1`:
-
-```
-grep -rnE 'import \{ (connect|createServer)\b|const \{ request \}' packages/flightpath/src
-```
+Every match is one of four things: type-only `node:http` imports for the daemon's own pages (`daemon/routes/` and `daemon/stream.ts`); the daemon's loopback server (`daemon/server.ts`); two loopback clients that talk only to the daemon itself (`command-handler.ts` and `util/loopback.ts`); and `daemon/usage-count.ts`, the daily anonymous count, the only code that connects anywhere else. There is no `fetch`, `tls`, `dns`, `dgram` or WebSocket use anywhere.
 
 ## How long it is kept
 
