@@ -49,6 +49,10 @@ const nodeLineFiles = [
 
 export default defineConfig({
   test: {
+    // Tests start the real daemon, and the daemon sends its daily
+    // usage count to the address this names. Point it at an address
+    // that answers nothing, so a test run never counts as usage.
+    env: { FLIGHTPATH_USAGE_URL: "http://127.0.0.1:9/v1/count" },
     projects: [
       {
         test: {
