@@ -9,6 +9,7 @@ import {
   createUsageCount,
   installId,
   usageCountDay,
+  usageCountUrl,
   type UsageCountPayload,
 } from "../src/daemon/usage-count.js";
 import { openStorage } from "../src/storage/index.js";
@@ -99,6 +100,48 @@ describe("installId", () => {
     const one = makeTempRoot("flightpath-usage-one-");
     const two = makeTempRoot("flightpath-usage-two-");
     expect(installId(one)).not.toBe(installId(two));
+  });
+});
+
+describe("usageCountUrl", () => {
+  it("is the collector's address by default", () => {
+    expect(usageCountUrl({})).toBe(
+      "https://usage-count.dklabsdev.workers.dev/v1/count",
+    );
+  });
+
+  it("follows FLIGHTPATH_USAGE_URL when it is set", () => {
+    expect(
+      usageCountUrl({ FLIGHTPATH_USAGE_URL: "https://example.test/x" }),
+    ).toBe("https://example.test/x");
+    expect(usageCountUrl({ FLIGHTPATH_USAGE_URL: "" })).toBe(
+      "https://usage-count.dklabsdev.workers.dev/v1/count",
+    );
+  });
+
+  it("sends to the override address when no url is injected", async () => {
+    const dataDir = makeTempRoot("flightpath-usage-env-");
+    const sent: string[] = [];
+    const saved = process.env.FLIGHTPATH_USAGE_URL;
+    process.env.FLIGHTPATH_USAGE_URL = "https://override.test/v1/count";
+    try {
+      const count = createUsageCount({
+        dataDir,
+        storage: stubStorage("2.1.332"),
+        version: "1.1.0",
+        now: () => DAY_ONE,
+        os: "darwin",
+        chip: "arm64",
+        post: async (url) => {
+          sent.push(url);
+        },
+      });
+      expect(await count.runOnce()).toBe(true);
+    } finally {
+      if (saved === undefined) delete process.env.FLIGHTPATH_USAGE_URL;
+      else process.env.FLIGHTPATH_USAGE_URL = saved;
+    }
+    expect(sent).toEqual(["https://override.test/v1/count"]);
   });
 });
 

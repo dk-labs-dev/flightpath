@@ -11,13 +11,18 @@ import { request as httpsRequest } from "node:https";
 import { arch, platform } from "node:os";
 import { join } from "node:path";
 
+/** Where the daily count goes: the collector's address. */
+const USAGE_COUNT_URL = "https://usage-count.dklabsdev.workers.dev/v1/count";
+
 /**
- * Where the daily count goes. The collector address is set
- * here once it exists; until then, this placeholder address
- * (a reserved invalid domain, so nothing can answer) keeps
- * the count inert.
+ * The address the count goes to. Test installs can point the
+ * count elsewhere with the FLIGHTPATH_USAGE_URL environment
+ * variable; nothing else reads it.
  */
-const USAGE_COUNT_URL = "https://collector.invalid/v1/count";
+export function usageCountUrl(env: NodeJS.ProcessEnv = process.env): string {
+  const override = env.FLIGHTPATH_USAGE_URL;
+  return override && override.length > 0 ? override : USAGE_COUNT_URL;
+}
 export const USAGE_COUNT_INTERVAL_MS = 60 * 60 * 1000;
 const USAGE_COUNT_TIMEOUT_MS = 2000;
 
@@ -145,7 +150,7 @@ export function createUsageCount(options: {
 }): UsageCount {
   const now = options.now ?? Date.now;
   const post = options.post ?? postUsageCount;
-  const url = options.url ?? USAGE_COUNT_URL;
+  const url = options.url ?? usageCountUrl();
   const markerPath = join(options.dataDir, LAST_COUNT_FILE);
   // The day this process last attempted, kept in memory too, so
   // an unwritable folder cannot turn the check into a retry loop.
