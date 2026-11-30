@@ -16,6 +16,7 @@ import type { Envelope } from "../ingest.js";
 import { daemonLog } from "../log.js";
 import type { Retention } from "../retention.js";
 import type { SessionWatch } from "../session-watch.js";
+import type { UsageCount } from "../usage-count.js";
 import type { StreamHub } from "../stream.js";
 import type { ShutdownReason } from "../stream-messages.js";
 
@@ -25,6 +26,7 @@ interface DaemonTimers {
   refollow?: ReturnType<typeof setInterval>;
   retention?: ReturnType<typeof setInterval>;
   sessionWatch?: ReturnType<typeof setInterval>;
+  usageCount?: ReturnType<typeof setInterval>;
 }
 
 export interface DaemonRuntime {
@@ -38,6 +40,8 @@ export interface DaemonRuntime {
   retention: Retention;
   /** Ends live sessions whose Claude Code session is gone. */
   sessionWatch: SessionWatch;
+  /** Sends the anonymous daily usage count. */
+  usageCount: UsageCount;
   /** The live stream's hub (ADR-0009). */
   stream: StreamHub;
   token: string;
