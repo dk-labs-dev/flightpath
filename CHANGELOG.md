@@ -2,6 +2,10 @@
 
 What each release of Flightpath does, newest first.
 
+## Unreleased
+
+- Flightpath now sends an anonymous daily usage count. Nothing from your sessions is sent.
+
 ## 1.1.0
 
 - Share a session's numbers as an image: the Share button in the

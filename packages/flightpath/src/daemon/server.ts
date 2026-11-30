@@ -31,6 +31,7 @@ import { ingestEnvelope, isEnvelope, type Envelope } from "./ingest.js";
 import { acquireDaemonLock, startLockPath, type DaemonLock } from "./lock.js";
 import { daemonLog } from "./log.js";
 import { createRetention, RETENTION_INTERVAL_MS } from "./retention.js";
+import { createUsageCount, USAGE_COUNT_INTERVAL_MS } from "./usage-count.js";
 import {
   createSessionWatch,
   SESSION_WATCH_INTERVAL_MS,
@@ -177,6 +178,14 @@ function track<T>(runtime: DaemonRuntime, work: Promise<T>): Promise<T> {
     () => runtime.inFlight.delete(work),
   );
   return work;
+}
+
+function runUsageCount(runtime: DaemonRuntime): void {
+  // Deliberately not tracked as in-flight work: a network send can
+  // hang past its own timeout, and shutdown must never wait on it.
+  void runtime.usageCount.runOnce().catch((error: unknown) => {
+    daemonLog(runtime.dataDir, `usage count failed (${errorMessage(error)})`);
+  });
 }
 
 function runRetention(runtime: DaemonRuntime): void {
@@ -411,6 +420,7 @@ async function shutdownDaemon(
   clearInterval(runtime.timers.refollow);
   clearInterval(runtime.timers.retention);
   clearInterval(runtime.timers.sessionWatch);
+  clearInterval(runtime.timers.usageCount);
   await new Promise<void>((resolvePromise) => {
     server.close(() => resolvePromise());
   });
@@ -517,8 +527,17 @@ function startTimers(runtime: DaemonRuntime, drainMs: number): void {
     SESSION_WATCH_INTERVAL_MS,
   );
   runtime.timers.sessionWatch.unref();
+  // The anonymous usage count: checked hourly, sent
+  // at most once a day, in the background; nothing waits on it,
+  // and a failed send is silent until the next day.
+  runtime.timers.usageCount = setInterval(
+    () => runUsageCount(runtime),
+    USAGE_COUNT_INTERVAL_MS,
+  );
+  runtime.timers.usageCount.unref();
   runSessionWatch(runtime);
   runRetention(runtime);
+  runUsageCount(runtime);
   drainBuffer(runtime);
   startImport(runtime);
 }
@@ -626,9 +645,8 @@ function createRuntime(parts: {
   // session the hooks have not admitted yet are held in memory
   // until the hook event that admits it (or the hold expires).
   runtime.telemetry = createTelemetryIntake();
-  // Retention (ADR-0025): old recordings are deleted on a
-  // schedule, and the settings screen's delete-all runs through
-  // the same code.
+  // Retention (ADR-0025): old recordings are deleted on a schedule;
+  // the settings screen's delete-all runs through the same code.
   runtime.retention = createRetention({
     storage,
     settings: () => runtime.settings,
@@ -670,6 +688,7 @@ export async function startDaemon(
   runtime.shutdown = (reason) => shutdownDaemon(runtime, server, lock, reason);
   runtime.stop = () => runtime.shutdown(requestedStopReason(dataDir));
   runtime.restart = () => restartDaemon(runtime, server, lock);
+  runtime.usageCount = createUsageCount({ dataDir, storage, version });
 
   try {
     runtime.boundPort = await listenFrom(server, runtime.settings.port);
