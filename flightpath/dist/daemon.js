@@ -7,14 +7,14 @@ import { homedir as homedir3 } from "node:os";
 // src/data-dir.ts
 import { homedir } from "node:os";
 import { isAbsolute, join } from "node:path";
-function resolveDataDir(env = process.env, platform = process.platform, home = homedir()) {
-  if (platform === "win32") {
+function resolveDataDir(env = process.env, platform2 = process.platform, home = homedir()) {
+  if (platform2 === "win32") {
     return join(
       env.LOCALAPPDATA ?? join(home, "AppData", "Local"),
       "Flightpath"
     );
   }
-  if (platform === "darwin") {
+  if (platform2 === "darwin") {
     return join(home, "Library", "Application Support", "Flightpath");
   }
   const xdg = env.XDG_DATA_HOME && isAbsolute(env.XDG_DATA_HOME) ? env.XDG_DATA_HOME : join(home, ".local", "share");
@@ -140,16 +140,16 @@ function daemonLog(dataDir, message) {
 // src/daemon/server.ts
 import { randomBytes as randomBytes2 } from "node:crypto";
 import {
-  existsSync as existsSync5,
+  existsSync as existsSync6,
   mkdirSync as mkdirSync4,
-  readFileSync as readFileSync11,
+  readFileSync as readFileSync12,
   readdirSync as readdirSync4,
   renameSync as renameSync3,
   unlinkSync as unlinkSync2,
-  writeFileSync as writeFileSync6
+  writeFileSync as writeFileSync7
 } from "node:fs";
 import { createServer } from "node:http";
-import { join as join12 } from "node:path";
+import { join as join13 } from "node:path";
 
 // src/buffer.ts
 import { readdirSync, readFileSync as readFileSync3, writeFileSync as writeFileSync3 } from "node:fs";
@@ -6188,6 +6188,9 @@ function retentionMethods(db, dbPath) {
   const oldestNonLiveRow = db.prepare(
     "SELECT id, last_seen_at FROM sessions WHERE status != 'live' OR last_seen_at < ? ORDER BY last_seen_at ASC LIMIT 1"
   );
+  const latestClaudeCodeVersionRow = db.prepare(
+    "SELECT claude_code_version FROM session_conditions WHERE claude_code_version IS NOT NULL ORDER BY updated_at DESC LIMIT 1"
+  );
   const countOlderRow = db.prepare(
     "SELECT COUNT(*) AS n FROM sessions WHERE (status != 'live' OR last_seen_at < ?) AND last_seen_at < ?"
   );
@@ -6198,6 +6201,10 @@ function retentionMethods(db, dbPath) {
       const row = oldestNonLiveRow.get(staleBeforeMs);
       if (row === void 0) return null;
       return { id: row.id, lastSeenAt: row.last_seen_at };
+    },
+    latestClaudeCodeVersion: () => {
+      const row = latestClaudeCodeVersionRow.get();
+      return row?.claude_code_version ?? null;
     },
     countSessionsOlderThan: (cutoffMs, staleBeforeMs) => countOlderRow.get(staleBeforeMs, cutoffMs).n,
     allSessionIds: () => allIdRows.all().map((row) => row.id),
@@ -7083,25 +7090,50 @@ function backgroundReports(data, branchId) {
   }
   return reports;
 }
-function loadSessionData(storage, sessionId) {
+function loadCoreRows(storage, sessionId) {
   const session = storage.sessionRow(sessionId);
   if (session === void 0) {
     return void 0;
   }
-  return buildSessionData(session, {
-    turns: storage.turnRows(sessionId),
-    steps: storage.stepRows(sessionId),
-    humans: storage.humanRows(sessionId),
-    branches: storage.branchRows(sessionId),
-    requests: storage.requestRows(sessionId),
+  return {
+    session,
+    rows: {
+      turns: storage.turnRows(sessionId),
+      steps: storage.stepRows(sessionId),
+      humans: storage.humanRows(sessionId),
+      branches: storage.branchRows(sessionId),
+      requests: storage.requestRows(sessionId),
+      contextReports: storage.contextReportsFor(sessionId),
+      segments: storage.segmentRows(sessionId),
+      loads: storage.loadRows(sessionId),
+      requestShapes: storage.requestShapeRows(sessionId)
+    }
+  };
+}
+function loadSessionData(storage, sessionId) {
+  const core = loadCoreRows(storage, sessionId);
+  if (core === void 0) {
+    return void 0;
+  }
+  return buildSessionData(core.session, {
+    ...core.rows,
     samples: storage.contextSampleRows(sessionId),
-    contextReports: storage.contextReportsFor(sessionId),
-    segments: storage.segmentRows(sessionId),
     pauses: storage.pauseRows(sessionId),
-    loads: storage.loadRows(sessionId),
     promptAttachments: storage.promptAttachmentRows(sessionId),
-    compactionFiles: storage.compactionFileRows(sessionId),
-    requestShapes: storage.requestShapeRows(sessionId)
+    compactionFiles: storage.compactionFileRows(sessionId)
+  });
+}
+function loadFindingsData(storage, sessionId) {
+  const core = loadCoreRows(storage, sessionId);
+  if (core === void 0) {
+    return void 0;
+  }
+  return buildSessionData(core.session, {
+    ...core.rows,
+    samples: [],
+    pauses: [],
+    promptAttachments: [],
+    compactionFiles: []
   });
 }
 function upsertRows(rows, fresh, compare) {
@@ -8179,6 +8211,128 @@ function createRetention(options) {
   };
 }
 
+// src/daemon/usage-count.ts
+import { randomUUID } from "node:crypto";
+import { existsSync as existsSync3, readFileSync as readFileSync9, writeFileSync as writeFileSync6 } from "node:fs";
+import { request as httpRequest } from "node:http";
+import { request as httpsRequest } from "node:https";
+import { arch, platform } from "node:os";
+import { join as join10 } from "node:path";
+var USAGE_COUNT_URL = "https://usage-count.dklabsdev.workers.dev/v1/count";
+function usageCountUrl(env = process.env) {
+  const override = env.FLIGHTPATH_USAGE_URL;
+  return override && override.length > 0 ? override : USAGE_COUNT_URL;
+}
+var USAGE_COUNT_INTERVAL_MS = 60 * 60 * 1e3;
+var USAGE_COUNT_TIMEOUT_MS = 2e3;
+var INSTALL_ID_FILE = "install-id";
+var LAST_COUNT_FILE = "usage-count-day";
+function usageCountDay(nowMs) {
+  return new Date(nowMs).toISOString().slice(0, 10);
+}
+function installId(dataDir) {
+  const path = join10(dataDir, INSTALL_ID_FILE);
+  if (existsSync3(path)) {
+    const existing = readFileSync9(path, "utf8").trim();
+    if (existing.length > 0) return existing;
+  }
+  const id = randomUUID();
+  try {
+    writeFileSync6(path, `${id}
+`, { flag: "wx", mode: 384 });
+    return id;
+  } catch {
+    try {
+      const written = readFileSync9(path, "utf8").trim();
+      return written.length > 0 ? written : id;
+    } catch {
+      return id;
+    }
+  }
+}
+function buildUsageCountPayload(parts) {
+  return {
+    install_id: parts.installId,
+    day: parts.day,
+    flightpath_version: parts.flightpathVersion,
+    claude_code_version: parts.claudeCodeVersion ?? "unknown",
+    os: parts.os,
+    chip: parts.chip
+  };
+}
+var postUsageCount = (url, payload) => new Promise((resolve2) => {
+  const body = JSON.stringify(payload);
+  const request = url.startsWith("http:") ? httpRequest : httpsRequest;
+  function settle() {
+    clearTimeout(timer);
+    resolve2();
+  }
+  const req = request(
+    url,
+    {
+      method: "POST",
+      agent: false,
+      headers: {
+        "content-type": "application/json",
+        "content-length": Buffer.byteLength(body)
+      }
+    },
+    (response) => {
+      response.resume();
+      response.on("end", settle);
+      response.on("error", settle);
+    }
+  );
+  const timer = setTimeout(() => {
+    req.destroy();
+    settle();
+  }, USAGE_COUNT_TIMEOUT_MS);
+  timer.unref();
+  req.on("error", settle);
+  req.end(body);
+});
+function createUsageCount(options) {
+  const now = options.now ?? Date.now;
+  const post = options.post ?? postUsageCount;
+  const url = options.url ?? usageCountUrl();
+  const markerPath = join10(options.dataDir, LAST_COUNT_FILE);
+  let attemptedDay = null;
+  return {
+    runOnce: async () => {
+      const day = usageCountDay(now());
+      if (attemptedDay === day) return false;
+      if (attemptedDay === null) {
+        try {
+          if (readFileSync9(markerPath, "utf8").trim() === day) {
+            attemptedDay = day;
+            return false;
+          }
+        } catch {
+        }
+      }
+      attemptedDay = day;
+      try {
+        writeFileSync6(markerPath, `${day}
+`, { mode: 384 });
+      } catch {
+      }
+      const payload = buildUsageCountPayload({
+        installId: installId(options.dataDir),
+        day,
+        flightpathVersion: options.version,
+        claudeCodeVersion: options.storage.latestClaudeCodeVersion(),
+        os: options.os ?? platform(),
+        chip: options.chip ?? arch()
+      });
+      try {
+        await post(url, payload);
+      } catch {
+      }
+      return true;
+    }
+  };
+}
+
 // src/daemon/session-watch.ts
 var SESSION_WATCH_INTERVAL_MS = 60 * 1e3;
 var SESSION_QUIET_LIMIT_MS = 10 * 60 * 1e3;
@@ -8360,16 +8514,16 @@ function getApiHealth(ctx, _request, response) {
 }
 
 // src/daemon/view.ts
-import { existsSync as existsSync3, readFileSync as readFileSync9 } from "node:fs";
-import { dirname as dirname2, join as join10 } from "node:path";
+import { existsSync as existsSync4, readFileSync as readFileSync10 } from "node:fs";
+import { dirname as dirname2, join as join11 } from "node:path";
 import { fileURLToPath } from "node:url";
 function viewDir() {
   const here = dirname2(fileURLToPath(import.meta.url));
   for (const candidate of [
-    join10(here, "view"),
-    join10(here, "..", "..", "dist", "view")
+    join11(here, "view"),
+    join11(here, "..", "..", "dist", "view")
   ]) {
-    if (existsSync3(join10(candidate, "index.html"))) {
+    if (existsSync4(join11(candidate, "index.html"))) {
       return candidate;
     }
   }
@@ -8398,11 +8552,11 @@ function readViewFile(dir, name) {
   if (!contentType) {
     return null;
   }
-  const file = join10(dir, ...parts);
-  if (!existsSync3(file)) {
+  const file = join11(dir, ...parts);
+  if (!existsSync4(file)) {
     return null;
   }
-  return { content: readFileSync9(file), contentType };
+  return { content: readFileSync10(file), contentType };
 }
 
 // src/daemon/routes/pages.ts
@@ -8869,13 +9023,13 @@ function storageSummary(storage) {
 // src/setup/index.ts
 import {
   copyFileSync,
-  existsSync as existsSync4,
+  existsSync as existsSync5,
   mkdirSync as mkdirSync3,
-  readFileSync as readFileSync10,
+  readFileSync as readFileSync11,
   realpathSync,
   rmSync
 } from "node:fs";
-import { dirname as dirname3, join as join11, posix, win32 as win322 } from "node:path";
+import { dirname as dirname3, join as join12, posix, win32 as win322 } from "node:path";
 var TELEMETRY_ENV_KEYS = [
   "CLAUDE_CODE_ENABLE_TELEMETRY",
   "OTEL_LOGS_EXPORTER",
@@ -8906,13 +9060,13 @@ var DETECTION_KEYS = [
   "OTEL_EXPORTER_OTLP_LOGS_ENDPOINT",
   "OTEL_EXPORTER_OTLP_PROTOCOL"
 ];
-function managedSettingsDir(platform) {
-  if (platform === "darwin") return "/Library/Application Support/ClaudeCode";
-  if (platform === "win32") return "C:\\Program Files\\ClaudeCode";
+function managedSettingsDir(platform2) {
+  if (platform2 === "darwin") return "/Library/Application Support/ClaudeCode";
+  if (platform2 === "win32") return "C:\\Program Files\\ClaudeCode";
   return "/etc/claude-code";
 }
-function managedPaths(platform, managedDir = managedSettingsDir(platform)) {
-  const joinFor = platform === "win32" ? win322.join : posix.join;
+function managedPaths(platform2, managedDir = managedSettingsDir(platform2)) {
+  const joinFor = platform2 === "win32" ? win322.join : posix.join;
   return {
     managedSettingsPath: joinFor(managedDir, "managed-settings.json"),
     managedDropInDir: joinFor(managedDir, "managed-settings.d")
@@ -8921,7 +9075,7 @@ function managedPaths(platform, managedDir = managedSettingsDir(platform)) {
 function setupPaths(options) {
   return {
     dataDir: options.dataDir,
-    userSettingsPath: join11(options.configDir, "settings.json"),
+    userSettingsPath: join12(options.configDir, "settings.json"),
     ...managedPaths(options.platform ?? process.platform, options.managedDir)
   };
 }
@@ -8937,7 +9091,7 @@ function stringEntries(record) {
 function readRecord(dataDir) {
   try {
     const parsed = JSON.parse(
-      readFileSync10(join11(dataDir, RECORD_FILE), "utf8")
+      readFileSync11(join12(dataDir, RECORD_FILE), "utf8")
     );
     if (isPlainObject(parsed) && parsed.version === 1 && typeof parsed.settingsPath === "string" && isPlainObject(parsed.keys)) {
       return {
@@ -8957,19 +9111,19 @@ function readRecord(dataDir) {
 }
 function writeRecord(dataDir, record) {
   writeFileAtomically(
-    join11(dataDir, RECORD_FILE),
+    join12(dataDir, RECORD_FILE),
     `${JSON.stringify(record, null, 2)}
 `
   );
 }
 function deleteRecord(dataDir) {
-  rmSync(join11(dataDir, RECORD_FILE), { force: true });
+  rmSync(join12(dataDir, RECORD_FILE), { force: true });
 }
 function readUserSettings(path) {
-  if (!existsSync4(path)) return { ok: true, exists: false, parsed: {} };
+  if (!existsSync5(path)) return { ok: true, exists: false, parsed: {} };
   let parsed;
   try {
-    parsed = JSON.parse(readFileSync10(path, "utf8"));
+    parsed = JSON.parse(readFileSync11(path, "utf8"));
   } catch (error) {
     return {
       ok: false,
@@ -9000,7 +9154,7 @@ function managedConfig(paths) {
   for (const file of files) {
     let parsed;
     try {
-      parsed = JSON.parse(readFileSync10(file, "utf8"));
+      parsed = JSON.parse(readFileSync11(file, "utf8"));
     } catch {
       unreadable = true;
       continue;
@@ -9135,11 +9289,11 @@ function applyTelemetrySetup(options) {
   let backup = null;
   const target = settingsTarget(paths.userSettingsPath);
   const folder = dirname3(target);
-  if (!existsSync4(folder)) {
+  if (!existsSync5(folder)) {
     mkdirSync3(folder, { recursive: true });
   }
   if (read.exists) {
-    copyFileSync(target, join11(paths.dataDir, BACKUP_FILE));
+    copyFileSync(target, join12(paths.dataDir, BACKUP_FILE));
     backup = BACKUP_FILE;
   }
   parsed.env = env;
@@ -10338,7 +10492,7 @@ function byWorth(a, b) {
   return GRADE_RANK[a.grade] - GRADE_RANK[b.grade] || b.measure.tokens - a.measure.tokens || a.at - b.at;
 }
 function sessionFindings(storage, sessionId) {
-  const data = loadSessionData(storage, sessionId);
+  const data = loadFindingsData(storage, sessionId);
   if (data === void 0) return void 0;
   const dismissed = new Set(storage.listDismissals(sessionId));
   return detectFindings(data).filter((finding) => !dismissed.has(finding.id)).sort(byWorth);
@@ -10350,7 +10504,7 @@ function sessionTerminalLine(storage, sessionId, promptId) {
   return { line: turnId === void 0 ? null : terminalLine(findings, turnId) };
 }
 function dismissFinding(storage, sessionId, findingId) {
-  const data = loadSessionData(storage, sessionId);
+  const data = loadFindingsData(storage, sessionId);
   if (data === void 0) return false;
   if (!detectFindings(data).some((finding) => finding.id === findingId)) {
     return false;
@@ -11802,11 +11956,11 @@ function isNewerVersion(theirs, ours) {
   return incoming.suffix > own.suffix;
 }
 function writePortFile(dataDir, port, rename = renameSync3) {
-  const temporary = join12(dataDir, "port.tmp");
-  writeFileSync6(temporary, String(port));
+  const temporary = join13(dataDir, "port.tmp");
+  writeFileSync7(temporary, String(port));
   for (let attempt = 1; ; attempt += 1) {
     try {
-      rename(temporary, join12(dataDir, "port"));
+      rename(temporary, join13(dataDir, "port"));
       return;
     } catch (error) {
       const code = error.code;
@@ -11818,16 +11972,16 @@ function writePortFile(dataDir, port, rename = renameSync3) {
   }
 }
 function loadOrCreateToken(dataDir) {
-  const path = join12(dataDir, "token");
-  if (existsSync5(path)) {
-    return readFileSync11(path, "utf8").trim();
+  const path = join13(dataDir, "token");
+  if (existsSync6(path)) {
+    return readFileSync12(path, "utf8").trim();
   }
   const token = randomBytes2(32).toString("hex");
   try {
-    writeFileSync6(path, token, { flag: "wx", mode: 384 });
+    writeFileSync7(path, token, { flag: "wx", mode: 384 });
     return token;
   } catch {
-    return readFileSync11(path, "utf8").trim();
+    return readFileSync12(path, "utf8").trim();
   }
 }
 function openDaemonStorage(dataDir, lock) {
@@ -11850,6 +12004,11 @@ function track(runtime, work) {
     () => runtime.inFlight.delete(work)
   );
   return work;
+}
+function runUsageCount(runtime) {
+  void runtime.usageCount.runOnce().catch((error) => {
+    daemonLog(runtime.dataDir, `usage count failed (${errorMessage(error)})`);
+  });
 }
 function runRetention(runtime) {
   void track(runtime, runtime.retention.runOnce()).then((run) => {
@@ -11916,9 +12075,9 @@ function applySettings(runtime, values) {
   runtime.stream.noteSettingsChanged();
 }
 function drainOneBufferFile(runtime, bufferDir, name) {
-  const path = join12(bufferDir, name);
+  const path = join13(bufferDir, name);
   try {
-    const parsed = JSON.parse(readFileSync11(path, "utf8"));
+    const parsed = JSON.parse(readFileSync12(path, "utf8"));
     if (!isEnvelope(parsed)) {
       if (!runtime.loggedBadFiles.has(name)) {
         runtime.loggedBadFiles.add(name);
@@ -11947,7 +12106,7 @@ function drainOneBufferFile(runtime, bufferDir, name) {
   }
 }
 function drainBuffer(runtime) {
-  const bufferDir = join12(runtime.dataDir, "buffer");
+  const bufferDir = join13(runtime.dataDir, "buffer");
   let names;
   try {
     names = readdirSync4(bufferDir).sort();
@@ -11999,7 +12158,7 @@ async function listenFrom(server, wanted) {
   }
 }
 function requestedStopReason(dataDir) {
-  return existsSync5(join12(dataDir, "off")) ? "off" : "signal";
+  return existsSync6(join13(dataDir, "off")) ? "off" : "signal";
 }
 async function shutdownDaemon(runtime, server, lock, reason) {
   if (runtime.closed) return;
@@ -12013,6 +12172,7 @@ async function shutdownDaemon(runtime, server, lock, reason) {
   clearInterval(runtime.timers.refollow);
   clearInterval(runtime.timers.retention);
   clearInterval(runtime.timers.sessionWatch);
+  clearInterval(runtime.timers.usageCount);
   await new Promise((resolvePromise) => {
     server.close(() => resolvePromise());
   });
@@ -12087,8 +12247,14 @@ function startTimers(runtime, drainMs) {
     SESSION_WATCH_INTERVAL_MS
   );
   runtime.timers.sessionWatch.unref();
+  runtime.timers.usageCount = setInterval(
+    () => runUsageCount(runtime),
+    USAGE_COUNT_INTERVAL_MS
+  );
+  runtime.timers.usageCount.unref();
   runSessionWatch(runtime);
   runRetention(runtime);
+  runUsageCount(runtime);
   drainBuffer(runtime);
   startImport(runtime);
 }
@@ -12199,6 +12365,7 @@ async function startDaemon(options) {
   runtime.shutdown = (reason) => shutdownDaemon(runtime, server, lock, reason);
   runtime.stop = () => runtime.shutdown(requestedStopReason(dataDir));
   runtime.restart = () => restartDaemon(runtime, server, lock);
+  runtime.usageCount = createUsageCount({ dataDir, storage, version });
   try {
     runtime.boundPort = await listenFrom(server, runtime.settings.port);
   } catch (error) {
@@ -12219,11 +12386,11 @@ async function startDaemon(options) {
 }
 
 // src/version.ts
-import { readFileSync as readFileSync12 } from "node:fs";
+import { readFileSync as readFileSync13 } from "node:fs";
 function pluginVersion() {
   try {
     const pkg = JSON.parse(
-      readFileSync12(new URL("../package.json", import.meta.url), "utf8")
+      readFileSync13(new URL("../package.json", import.meta.url), "utf8")
     );
     return typeof pkg.version === "string" ? pkg.version : "unknown";
   } catch {

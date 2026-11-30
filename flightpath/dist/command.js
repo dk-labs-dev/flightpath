@@ -3806,6 +3806,9 @@ function retentionMethods(db, dbPath) {
   const oldestNonLiveRow = db.prepare(
     "SELECT id, last_seen_at FROM sessions WHERE status != 'live' OR last_seen_at < ? ORDER BY last_seen_at ASC LIMIT 1"
   );
+  const latestClaudeCodeVersionRow = db.prepare(
+    "SELECT claude_code_version FROM session_conditions WHERE claude_code_version IS NOT NULL ORDER BY updated_at DESC LIMIT 1"
+  );
   const countOlderRow = db.prepare(
     "SELECT COUNT(*) AS n FROM sessions WHERE (status != 'live' OR last_seen_at < ?) AND last_seen_at < ?"
   );
@@ -3816,6 +3819,10 @@ function retentionMethods(db, dbPath) {
       const row = oldestNonLiveRow.get(staleBeforeMs);
       if (row === void 0) return null;
       return { id: row.id, lastSeenAt: row.last_seen_at };
+    },
+    latestClaudeCodeVersion: () => {
+      const row = latestClaudeCodeVersionRow.get();
+      return row?.claude_code_version ?? null;
     },
     countSessionsOlderThan: (cutoffMs, staleBeforeMs) => countOlderRow.get(staleBeforeMs, cutoffMs).n,
     allSessionIds: () => allIdRows.all().map((row) => row.id),

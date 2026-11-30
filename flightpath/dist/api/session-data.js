@@ -111,25 +111,52 @@ export function backgroundReports(data, branchId) {
     }
     return reports;
 }
-export function loadSessionData(storage, sessionId) {
+function loadCoreRows(storage, sessionId) {
     const session = storage.sessionRow(sessionId);
     if (session === undefined) {
         return undefined;
     }
-    return buildSessionData(session, {
-        turns: storage.turnRows(sessionId),
-        steps: storage.stepRows(sessionId),
-        humans: storage.humanRows(sessionId),
-        branches: storage.branchRows(sessionId),
-        requests: storage.requestRows(sessionId),
+    return {
+        session,
+        rows: {
+            turns: storage.turnRows(sessionId),
+            steps: storage.stepRows(sessionId),
+            humans: storage.humanRows(sessionId),
+            branches: storage.branchRows(sessionId),
+            requests: storage.requestRows(sessionId),
+            contextReports: storage.contextReportsFor(sessionId),
+            segments: storage.segmentRows(sessionId),
+            loads: storage.loadRows(sessionId),
+            requestShapes: storage.requestShapeRows(sessionId),
+        },
+    };
+}
+export function loadSessionData(storage, sessionId) {
+    const core = loadCoreRows(storage, sessionId);
+    if (core === undefined) {
+        return undefined;
+    }
+    return buildSessionData(core.session, {
+        ...core.rows,
         samples: storage.contextSampleRows(sessionId),
-        contextReports: storage.contextReportsFor(sessionId),
-        segments: storage.segmentRows(sessionId),
         pauses: storage.pauseRows(sessionId),
-        loads: storage.loadRows(sessionId),
         promptAttachments: storage.promptAttachmentRows(sessionId),
         compactionFiles: storage.compactionFileRows(sessionId),
-        requestShapes: storage.requestShapeRows(sessionId),
+    });
+}
+/** The end-of-turn line is asked for on every turn, so this
+ * read loads only what the detectors use. */
+export function loadFindingsData(storage, sessionId) {
+    const core = loadCoreRows(storage, sessionId);
+    if (core === undefined) {
+        return undefined;
+    }
+    return buildSessionData(core.session, {
+        ...core.rows,
+        samples: [],
+        pauses: [],
+        promptAttachments: [],
+        compactionFiles: [],
     });
 }
 function upsertRows(rows, fresh, compare) {

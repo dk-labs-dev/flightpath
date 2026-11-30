@@ -6,7 +6,7 @@ import { denyGapFindings } from "./finding-deny-gaps.js";
 import { instructionFindings } from "./finding-instructions.js";
 import { rebuildFindings } from "./finding-rebuilds.js";
 import { skillFindings } from "./finding-skills.js";
-import { loadSessionData } from "./session-data.js";
+import { loadFindingsData } from "./session-data.js";
 import { terminalLine } from "./terminal-line.js";
 const GRADE_RANK = {
     "Worth fixing": 0,
@@ -31,7 +31,7 @@ function byWorth(a, b) {
 /** The findings of a session not dismissed, most worth acting
  * on first; undefined when the session is unknown. */
 export function sessionFindings(storage, sessionId) {
-    const data = loadSessionData(storage, sessionId);
+    const data = loadFindingsData(storage, sessionId);
     if (data === undefined)
         return undefined;
     const dismissed = new Set(storage.listDismissals(sessionId));
@@ -53,7 +53,7 @@ export function sessionTerminalLine(storage, sessionId, promptId) {
  * the session is unknown or no such finding exists; dismissing
  * one again changes nothing. */
 export function dismissFinding(storage, sessionId, findingId) {
-    const data = loadSessionData(storage, sessionId);
+    const data = loadFindingsData(storage, sessionId);
     if (data === undefined)
         return false;
     if (!detectFindings(data).some((finding) => finding.id === findingId)) {
