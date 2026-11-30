@@ -62,7 +62,7 @@ Flightpath reviews the session as it runs and surfaces concrete improvements, ea
 
 Details: [privacy](docs/privacy.md).
 
-Once a day, Flightpath sends one anonymous usage count so we can see it is being used: a random install ID, the day, the versions, the OS and the chip, and nothing from your sessions. Details: [anonymous usage](docs/anonymous-usage.md).
+Once a day, Flightpath sends one anonymous usage count so we can see it is being used, and nothing from your sessions. Details: [anonymous usage](docs/anonymous-usage.md).
 
 ## Commands
 

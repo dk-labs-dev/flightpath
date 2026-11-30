@@ -88,7 +88,7 @@ When the daemon starts, it also imports transcripts of sessions the hooks did no
 
 ## What leaves your computer
 
-Your recordings never leave your computer. Flightpath sends no crash reports and makes no update checks. The one thing it sends anywhere is a single anonymous usage count a day, listed field by field in [anonymous usage](anonymous-usage.md): a random install ID, the day, the Flightpath and Claude Code versions, and the OS and chip. It carries nothing from your sessions.
+Your recordings never leave your computer. Flightpath sends no crash reports and makes no update checks. The one thing it sends anywhere is a single anonymous usage count a day, described in [anonymous usage](anonymous-usage.md). It carries nothing from your sessions.
 
 - Once a day, the daemon sends that count to our collector with one HTTPS request. If it fails or takes longer than two seconds, nothing is shown, nothing changes, and it is not retried until the next day.
 - The hook script reaches the daemon with a plain socket connection to `127.0.0.1`.
