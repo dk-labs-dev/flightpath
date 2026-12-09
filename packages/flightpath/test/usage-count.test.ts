@@ -69,18 +69,6 @@ describe("buildUsageCountPayload", () => {
       chip: "arm64",
     });
   });
-
-  it("says unknown when no Claude Code version has been recorded", () => {
-    const payload = buildUsageCountPayload({
-      installId: "install-1",
-      day: "2026-11-29",
-      flightpathVersion: "1.1.0",
-      claudeCodeVersion: null,
-      os: "linux",
-      chip: "x64",
-    });
-    expect(payload.claude_code_version).toBe("unknown");
-  });
 });
 
 describe("installId", () => {
@@ -206,12 +194,38 @@ describe("createUsageCount", () => {
     expect(sent[1]?.payload.day).toBe("2026-11-30");
   });
 
+  it("sends nothing while no Claude Code version has been recorded, then sends once one is", async () => {
+    const dataDir = makeTempRoot("flightpath-usage-noversion-");
+    let version: string | null = null;
+    const sent: UsageCountPayload[] = [];
+    const count = createUsageCount({
+      dataDir,
+      storage: { latestClaudeCodeVersion: () => version },
+      version: "1.1.0",
+      now: () => DAY_ONE,
+      os: "linux",
+      chip: "x64",
+      url: "https://collector.test/v1/count",
+      post: async (_url, payload) => {
+        sent.push(payload);
+      },
+    });
+    expect(await count.runOnce()).toBe(false);
+    expect(sent).toHaveLength(0);
+    // The skipped day is not marked: once a session records a
+    // version, the same day's count still goes out.
+    version = "2.1.332";
+    expect(await count.runOnce()).toBe(true);
+    expect(sent).toHaveLength(1);
+    expect(sent[0]?.claude_code_version).toBe("2.1.332");
+  });
+
   it("swallows a failing collector and does not retry that day", async () => {
     const dataDir = makeTempRoot("flightpath-usage-fail-");
     let attempts = 0;
     const count = createUsageCount({
       dataDir,
-      storage: stubStorage(null),
+      storage: stubStorage("2.1.332"),
       version: "1.1.0",
       now: () => DAY_ONE,
       os: "linux",
