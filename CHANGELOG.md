@@ -2,6 +2,10 @@
 
 What each release of Flightpath does, newest first.
 
+## 1.2.1
+
+- The anonymous daily usage count is now sent only once Flightpath has seen the Claude Code version in use, so a count is never sent with an unknown version. Nothing from your sessions is sent.
+
 ## 1.2.0
 
 - Flightpath now sends an anonymous daily usage count. Nothing from your sessions is sent.
