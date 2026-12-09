@@ -3,6 +3,8 @@
 // day, the two versions, the OS and the chip, and nothing else
 // (docs/anonymous-usage.md). On by default, no off switch;
 // a failure is silent and not retried until the next day.
+// The count is sent only when a Claude Code version has been
+// recorded: with no version to report, nothing is sent.
 import { randomUUID } from "node:crypto";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { request as httpRequest } from "node:http";
@@ -55,13 +57,15 @@ export function installId(dataDir) {
         }
     }
 }
-/** The count's payload: these fields, and no others. */
+/** The count's payload: these fields, and no others. The Claude
+ * Code version is a real recorded one; the caller does not build
+ * a payload at all when none has been recorded. */
 export function buildUsageCountPayload(parts) {
     return {
         install_id: parts.installId,
         day: parts.day,
         flightpath_version: parts.flightpathVersion,
-        claude_code_version: parts.claudeCodeVersion ?? "unknown",
+        claude_code_version: parts.claudeCodeVersion,
         os: parts.os,
         chip: parts.chip,
     };
@@ -108,6 +112,13 @@ export function createUsageCount(options) {
     return {
         runOnce: async () => {
             const day = usageCountDay(now());
+            // No Claude Code version recorded yet: the count is not
+            // sent. The day is not marked, so a later check today can
+            // still send once a session records a version.
+            const claudeCodeVersion = options.storage.latestClaudeCodeVersion();
+            if (claudeCodeVersion === null || claudeCodeVersion.length === 0) {
+                return false;
+            }
             if (attemptedDay === day)
                 return false;
             if (attemptedDay === null) {
@@ -134,7 +145,7 @@ export function createUsageCount(options) {
                 installId: installId(options.dataDir),
                 day,
                 flightpathVersion: options.version,
-                claudeCodeVersion: options.storage.latestClaudeCodeVersion(),
+                claudeCodeVersion,
                 os: options.os ?? platform(),
                 chip: options.chip ?? arch(),
             });

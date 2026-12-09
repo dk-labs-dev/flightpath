@@ -8255,7 +8255,7 @@ function buildUsageCountPayload(parts) {
     install_id: parts.installId,
     day: parts.day,
     flightpath_version: parts.flightpathVersion,
-    claude_code_version: parts.claudeCodeVersion ?? "unknown",
+    claude_code_version: parts.claudeCodeVersion,
     os: parts.os,
     chip: parts.chip
   };
@@ -8300,6 +8300,10 @@ function createUsageCount(options) {
   return {
     runOnce: async () => {
       const day = usageCountDay(now());
+      const claudeCodeVersion = options.storage.latestClaudeCodeVersion();
+      if (claudeCodeVersion === null || claudeCodeVersion.length === 0) {
+        return false;
+      }
       if (attemptedDay === day) return false;
       if (attemptedDay === null) {
         try {
@@ -8320,7 +8324,7 @@ function createUsageCount(options) {
         installId: installId(options.dataDir),
         day,
         flightpathVersion: options.version,
-        claudeCodeVersion: options.storage.latestClaudeCodeVersion(),
+        claudeCodeVersion,
         os: options.os ?? platform(),
         chip: options.chip ?? arch()
       });
