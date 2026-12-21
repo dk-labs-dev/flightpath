@@ -44,10 +44,16 @@ describe("contextWindowFor", () => {
     });
   });
 
-  it("reads the current models' 1M windows from the list, a dated id included", () => {
+  it("reads the current models' 1M windows from the list, dated and [1m] ids included", () => {
     for (const model of [
       "claude-haiku-5-5",
       "claude-haiku-5-5-20261007",
+      "claude-opus-5-6",
+      "claude-opus-5-6-20261221",
+      "claude-opus-5-6[1m]",
+      "claude-sonnet-5-6",
+      "claude-sonnet-5-6-20261221",
+      "claude-sonnet-5-6[1m]",
       "claude-fable-5-1",
       "claude-fable-5-2",
       "claude-fable-5-2-20261109",
