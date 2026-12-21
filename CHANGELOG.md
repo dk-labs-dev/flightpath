@@ -2,6 +2,10 @@
 
 What each release of Flightpath does, newest first.
 
+## 1.2.2
+
+- Claude Opus 5.6 and Claude Sonnet 5.6 are known: Room left shows their 1M window without running /context.
+
 ## 1.2.1
 
 - The anonymous daily usage count is now sent only once Flightpath has seen the Claude Code version in use, so a count is never sent with an unknown version. Nothing from your sessions is sent.
