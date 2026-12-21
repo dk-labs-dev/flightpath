@@ -8,8 +8,8 @@ import type { ContextWindow, ContextWindowSource } from "./payloads.js";
 // The windows are from the Claude Code table in the help centre's "How
 // large is the context window on paid Claude plans" and the Claude
 // platform's models overview, both read 21 Dec 2026, and the ids from
-// the platform docs' model ID pages. The two sources agree on every
-// window here, the 5.6 models included.
+// the platform docs' model ID pages. Opus 4.6 and Sonnet 4.6 stay at
+// 200K: the help centre says their 1M window is picked with the [1m] id.
 const MODEL_WINDOWS: ReadonlyMap<string, number> = new Map([
   ["claude-fable-5-2", 1_000_000],
   ["claude-fable-5-1", 1_000_000],

@@ -44,27 +44,16 @@ describe("contextWindowFor", () => {
     });
   });
 
-  it("reads the 5.6 models' 1M window from the list, dated and [1m] ids included", () => {
+  it("reads the current models' 1M windows from the list, dated and [1m] ids included", () => {
     for (const model of [
+      "claude-haiku-5-5",
+      "claude-haiku-5-5-20261007",
       "claude-opus-5-6",
       "claude-opus-5-6-20261221",
       "claude-opus-5-6[1m]",
       "claude-sonnet-5-6",
       "claude-sonnet-5-6-20261221",
       "claude-sonnet-5-6[1m]",
-    ]) {
-      expect(contextWindowFor(model, [], null)).toEqual({
-        tokens: 1_000_000,
-        source: "model-list",
-        reportedAt: null,
-      });
-    }
-  });
-
-  it("reads the current models' 1M windows from the list, a dated id included", () => {
-    for (const model of [
-      "claude-haiku-5-5",
-      "claude-haiku-5-5-20261007",
       "claude-fable-5-1",
       "claude-fable-5-2",
       "claude-fable-5-2-20261109",
