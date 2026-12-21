@@ -1,12 +1,14 @@
 // The windows are from the Claude Code table in the help centre's "How
-// large is the context window on paid Claude plans", and the ids from the
-// platform docs' model ID pages, both read 6 Nov 2026. Claude Fable 5.2
-// is from the Claude platform's models overview, read 9 Nov 2026, which
-// gives it a "1M tokens" window; the help centre table did not list it.
+// large is the context window on paid Claude plans" and the Claude
+// platform's models overview, both read 21 Dec 2026, and the ids from
+// the platform docs' model ID pages. Opus 4.6 and Sonnet 4.6 stay at
+// 200K: the help centre says their 1M window is picked with the [1m] id.
 const MODEL_WINDOWS = new Map([
     ["claude-fable-5-2", 1_000_000],
     ["claude-fable-5-1", 1_000_000],
+    ["claude-opus-5-6", 1_000_000],
     ["claude-opus-5-5", 1_000_000],
+    ["claude-sonnet-5-6", 1_000_000],
     ["claude-sonnet-5-5", 1_000_000],
     ["claude-haiku-5-5", 1_000_000],
     ["claude-opus-5", 1_000_000],

@@ -6913,7 +6913,9 @@ function describeRequest(request, ctx = {}) {
 var MODEL_WINDOWS = /* @__PURE__ */ new Map([
   ["claude-fable-5-2", 1e6],
   ["claude-fable-5-1", 1e6],
+  ["claude-opus-5-6", 1e6],
   ["claude-opus-5-5", 1e6],
+  ["claude-sonnet-5-6", 1e6],
   ["claude-sonnet-5-5", 1e6],
   ["claude-haiku-5-5", 1e6],
   ["claude-opus-5", 1e6],
