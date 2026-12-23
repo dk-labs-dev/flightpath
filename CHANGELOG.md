@@ -2,6 +2,10 @@
 
 What each release of Flightpath does, newest first.
 
+## 1.2.3
+
+- The anonymous daily usage count now goes out when the day's first session is recorded, so a new install is counted from its first day instead of waiting for a later start. Nothing from your sessions is sent.
+
 ## 1.2.2
 
 - Claude Opus 5.6 and Claude Sonnet 5.6 are known: Room left shows their 1M window without running /context.
