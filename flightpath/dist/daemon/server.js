@@ -133,6 +133,9 @@ function track(runtime, work) {
 function runUsageCount(runtime) {
     // Deliberately not tracked as in-flight work: a network send can
     // hang past its own timeout, and shutdown must never wait on it.
+    // Tried at start, every hour, and whenever a transcript follow
+    // may have recorded a session's Claude Code version; runOnce
+    // itself decides whether today still needs its one send.
     void runtime.usageCount.runOnce().catch((error) => {
         daemonLog(runtime.dataDir, `usage count failed (${errorMessage(error)})`);
     });
@@ -175,7 +178,14 @@ function followTranscripts(runtime, envelope) {
     // problem never fails the event that caused the follow —
     // the recording of the event itself is done.
     void track(runtime, runtime.transcripts.follow(sessionId, transcriptPath, typeof event.cwd === "string" ? event.cwd : undefined, event.hook_event_name === "SessionEnd"))
-        .then(() => runtime.stream.noteSession(sessionId))
+        .then(() => {
+        runtime.stream.noteSession(sessionId);
+        // The follow may have recorded the session's Claude Code
+        // version, which the follower notes from the transcript:
+        // that recording is what the daily count waits for, so
+        // the count is tried now, in the background.
+        runUsageCount(runtime);
+    })
         .catch((error) => {
         daemonLog(runtime.dataDir, `transcript follow failed for session ${sessionId} (${errorMessage(error)})`);
     });
@@ -399,7 +409,12 @@ function startTimers(runtime, drainMs) {
     // new entries land within about two seconds.
     runtime.timers.refollow = setInterval(() => {
         void track(runtime, runtime.transcripts.refollowActive())
-            .then(() => runtime.stream.noteAllSessions())
+            .then(() => {
+            runtime.stream.noteAllSessions();
+            // A re-follow can be the pass that records a session's
+            // Claude Code version; the daily count is tried then too.
+            runUsageCount(runtime);
+        })
             .catch((error) => {
             daemonLog(runtime.dataDir, `transcript re-follow failed (${errorMessage(error)})`);
         });
@@ -450,6 +465,9 @@ function startImport(runtime) {
             daemonLog(runtime.dataDir, `imported ${imported.importedSessions} transcript-only session(s)`);
             runtime.stream.noteAllSessions();
         }
+        // The import reads transcripts too, so it can be the pass
+        // that records a Claude Code version on a new install.
+        runUsageCount(runtime);
     })
         .catch((error) => {
         daemonLog(runtime.dataDir, `transcript import failed (${errorMessage(error)})`);

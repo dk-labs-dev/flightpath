@@ -12054,7 +12054,10 @@ function followTranscripts(runtime, envelope) {
       typeof event.cwd === "string" ? event.cwd : void 0,
       event.hook_event_name === "SessionEnd"
     )
-  ).then(() => runtime.stream.noteSession(sessionId)).catch((error) => {
+  ).then(() => {
+    runtime.stream.noteSession(sessionId);
+    runUsageCount(runtime);
+  }).catch((error) => {
     daemonLog(
       runtime.dataDir,
       `transcript follow failed for session ${sessionId} (${errorMessage(error)})`
@@ -12235,7 +12238,10 @@ function startTimers(runtime, drainMs) {
   }, 1e3);
   runtime.timers.idle.unref();
   runtime.timers.refollow = setInterval(() => {
-    void track(runtime, runtime.transcripts.refollowActive()).then(() => runtime.stream.noteAllSessions()).catch((error) => {
+    void track(runtime, runtime.transcripts.refollowActive()).then(() => {
+      runtime.stream.noteAllSessions();
+      runUsageCount(runtime);
+    }).catch((error) => {
       daemonLog(
         runtime.dataDir,
         `transcript re-follow failed (${errorMessage(error)})`
@@ -12289,6 +12295,7 @@ function startImport(runtime) {
       );
       runtime.stream.noteAllSessions();
     }
+    runUsageCount(runtime);
   }).catch((error) => {
     daemonLog(
       runtime.dataDir,
