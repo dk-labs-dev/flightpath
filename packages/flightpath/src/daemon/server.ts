@@ -183,6 +183,9 @@ function track<T>(runtime: DaemonRuntime, work: Promise<T>): Promise<T> {
 function runUsageCount(runtime: DaemonRuntime): void {
   // Deliberately not tracked as in-flight work: a network send can
   // hang past its own timeout, and shutdown must never wait on it.
+  // Tried at start, every hour, and whenever a transcript follow
+  // may have recorded a session's Claude Code version; runOnce
+  // itself decides whether today still needs its one send.
   void runtime.usageCount.runOnce().catch((error: unknown) => {
     daemonLog(runtime.dataDir, `usage count failed (${errorMessage(error)})`);
   });
@@ -240,7 +243,14 @@ function followTranscripts(runtime: DaemonRuntime, envelope: Envelope): void {
       event.hook_event_name === "SessionEnd",
     ),
   )
-    .then(() => runtime.stream.noteSession(sessionId))
+    .then(() => {
+      runtime.stream.noteSession(sessionId);
+      // The follow may have recorded the session's Claude Code
+      // version, which the follower notes from the transcript:
+      // that recording is what the daily count waits for, so
+      // the count is tried now, in the background.
+      runUsageCount(runtime);
+    })
     .catch((error: unknown) => {
       daemonLog(
         runtime.dataDir,
@@ -503,7 +513,12 @@ function startTimers(runtime: DaemonRuntime, drainMs: number): void {
   // new entries land within about two seconds.
   runtime.timers.refollow = setInterval(() => {
     void track(runtime, runtime.transcripts.refollowActive())
-      .then(() => runtime.stream.noteAllSessions())
+      .then(() => {
+        runtime.stream.noteAllSessions();
+        // A re-follow can be the pass that records a session's
+        // Claude Code version; the daily count is tried then too.
+        runUsageCount(runtime);
+      })
       .catch((error: unknown) => {
         daemonLog(
           runtime.dataDir,
@@ -577,6 +592,9 @@ function startImport(runtime: DaemonRuntime): void {
         );
         runtime.stream.noteAllSessions();
       }
+      // The import reads transcripts too, so it can be the pass
+      // that records a Claude Code version on a new install.
+      runUsageCount(runtime);
     })
     .catch((error: unknown) => {
       daemonLog(

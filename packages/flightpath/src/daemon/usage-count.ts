@@ -4,7 +4,8 @@
 // (docs/anonymous-usage.md). On by default, no off switch;
 // a failure is silent and not retried until the next day.
 // The count is sent only when a Claude Code version has been
-// recorded: with no version to report, nothing is sent.
+// recorded: with no version to report, nothing is sent. It is
+// also tried when a session's version is recorded.
 
 import { randomUUID } from "node:crypto";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
