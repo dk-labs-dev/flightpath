@@ -8,31 +8,26 @@
 import { appendFileSync } from "node:fs";
 import process from "node:process";
 
-function collect(task, trail, lines) {
-  if (task.type === "test") {
-    if (task.result?.state === "pass" && (task.result?.retryCount ?? 0) > 0) {
-      lines.push(`- ${[...trail, task.name].join(" > ")}`);
-    }
-    return;
-  }
-  const here = [...trail, task.name];
-  for (const child of task.tasks ?? []) {
-    collect(child, here, lines);
-  }
-}
-
 export default class RetriedTestsReporter {
-  onFinished(files) {
-    const out = process.env.FLIGHTPATH_RETRIED_TESTS_FILE;
-    if (!out) {
+  #retried = [];
+
+  onTestCaseResult(testCase) {
+    if (testCase.result()?.state !== "passed") {
       return;
     }
-    const lines = [];
-    for (const file of files ?? []) {
-      collect(file, [], lines);
+    if ((testCase.diagnostic()?.retryCount ?? 0) === 0) {
+      return;
     }
-    if (lines.length > 0) {
-      appendFileSync(out, `${lines.join("\n")}\n`);
+    this.#retried.push(
+      `- ${testCase.module.relativeModuleId} > ${testCase.fullName}`,
+    );
+  }
+
+  onTestRunEnd() {
+    const out = process.env.FLIGHTPATH_RETRIED_TESTS_FILE;
+    if (!out || this.#retried.length === 0) {
+      return;
     }
+    appendFileSync(out, `${this.#retried.join("\n")}\n`);
   }
 }

@@ -117,6 +117,10 @@ jobs:
           node-version-file: .nvmrc
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+      # What ships is the production dependency tree; a high or
+      # critical alert in it fails here, where everyone sees it,
+      # instead of waiting for someone to open the alerts page.
+      - run: pnpm audit --prod --audit-level high
       - run: pnpm format:check
       - if: ${{ !cancelled() }}
         run: pnpm lint

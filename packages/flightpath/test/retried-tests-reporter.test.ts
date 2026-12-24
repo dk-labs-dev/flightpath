@@ -22,14 +22,17 @@ const reporterPath = join(
   "retried-tests-reporter.mjs",
 );
 
-type TaskResult = { state: string; retryCount?: number };
-type Task = {
-  type: string;
+type TestCase = {
   name: string;
-  result?: TaskResult;
-  tasks?: Task[];
+  fullName: string;
+  module: { relativeModuleId: string };
+  result: () => { state: string };
+  diagnostic: () => { retryCount: number };
 };
-type ReporterInstance = { onFinished: (files: Task[]) => void };
+type ReporterInstance = {
+  onTestCaseResult: (testCase: TestCase) => void;
+  onTestRunEnd: () => void;
+};
 const {
   default: RetriedTestsReporter,
 }: { default: new () => ReporterInstance } = await import(
@@ -48,12 +51,30 @@ afterEach(async () => {
   await runCleanups();
 });
 
-function testTask(name: string, result: TaskResult): Task {
-  return { type: "test", name, result };
+// A finished test case in the shape Vitest 4's reporter hooks
+// hand over: its own name, its full name with the describe names
+// joined in front of it, the module it lives in, and the result
+// and diagnostic the runner recorded for it.
+function testCase(
+  name: string,
+  result: { state: string; retryCount: number },
+  suites: string[] = [],
+): TestCase {
+  return {
+    name,
+    fullName: [...suites, name].join(" > "),
+    module: { relativeModuleId: "test/example.test.ts" },
+    result: () => ({ state: result.state }),
+    diagnostic: () => ({ retryCount: result.retryCount }),
+  };
 }
 
-function suite(name: string, tasks: Task[]): Task {
-  return { type: "suite", name, tasks };
+function runReporter(cases: TestCase[]): void {
+  const reporter = new RetriedTestsReporter();
+  for (const finished of cases) {
+    reporter.onTestCaseResult(finished);
+  }
+  reporter.onTestRunEnd();
 }
 
 function useOutFile(): string {
@@ -65,10 +86,8 @@ function useOutFile(): string {
 describe("the retried-tests reporter", () => {
   it("lists a test that passed only on retry", () => {
     const out = useOutFile();
-    new RetriedTestsReporter().onFinished([
-      suite("test/example.test.ts", [
-        testTask("passes on its retry", { state: "pass", retryCount: 1 }),
-      ]),
+    runReporter([
+      testCase("passes on its retry", { state: "passed", retryCount: 1 }),
     ]);
     expect(readFileSync(out, "utf8")).toBe(
       "- test/example.test.ts > passes on its retry\n",
@@ -77,16 +96,10 @@ describe("the retried-tests reporter", () => {
 
   it("joins nested describe names into the listed name", () => {
     const out = useOutFile();
-    new RetriedTestsReporter().onFinished([
-      suite("test/example.test.ts", [
-        suite("the outer describe", [
-          suite("the inner describe", [
-            testTask("passes on its retry", {
-              state: "pass",
-              retryCount: 2,
-            }),
-          ]),
-        ]),
+    runReporter([
+      testCase("passes on its retry", { state: "passed", retryCount: 2 }, [
+        "the outer describe",
+        "the inner describe",
       ]),
     ]);
     expect(readFileSync(out, "utf8")).toBe(
@@ -96,32 +109,25 @@ describe("the retried-tests reporter", () => {
 
   it("does not list a test that failed twice", () => {
     const out = useOutFile();
-    new RetriedTestsReporter().onFinished([
-      suite("test/example.test.ts", [
-        testTask("fails on both attempts", { state: "fail", retryCount: 1 }),
-      ]),
+    runReporter([
+      testCase("fails on both attempts", { state: "failed", retryCount: 1 }),
     ]);
     expect(existsSync(out)).toBe(false);
   });
 
   it("does not list a test that passed on its first attempt", () => {
     const out = useOutFile();
-    new RetriedTestsReporter().onFinished([
-      suite("test/example.test.ts", [
-        testTask("passes at once", { state: "pass", retryCount: 0 }),
-      ]),
+    runReporter([
+      testCase("passes at once", { state: "passed", retryCount: 0 }),
     ]);
     expect(existsSync(out)).toBe(false);
   });
 
   it("writes nothing when the output variable is unset", () => {
     delete process.env[ENV_KEY];
-    const reporter = new RetriedTestsReporter();
     expect(() =>
-      reporter.onFinished([
-        suite("test/example.test.ts", [
-          testTask("passes on its retry", { state: "pass", retryCount: 1 }),
-        ]),
+      runReporter([
+        testCase("passes on its retry", { state: "passed", retryCount: 1 }),
       ]),
     ).not.toThrow();
   });

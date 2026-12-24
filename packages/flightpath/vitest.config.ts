@@ -67,15 +67,15 @@ export default defineConfig({
           name: "budgets",
           include: budgetFiles,
           fileParallelism: false,
-          // One fork as well: fileParallelism: false on its own
-          // does not hold these files to one at a time in
-          // Vitest 3.2 — run from the command line, the project
-          // still starts its files side by side (measured: the
-          // files' test times added up to well over the run's
-          // wall time). A single fork is what makes the files
-          // take turns, so no neighbouring file's daemon shares
-          // the processor with a measured run.
-          poolOptions: { forks: { singleFork: true } },
+          // One worker as well. Vitest 3.2 needed a single fork
+          // for this (poolOptions.forks.singleFork); Vitest 4
+          // dropped poolOptions, and maxWorkers is the setting
+          // that takes its place. Measured on Vitest 4: the nine
+          // files' durations added up to the run's whole test
+          // time inside its wall time, so the files took turns
+          // and no neighbouring file's daemon shared the
+          // processor with a measured run.
+          maxWorkers: 1,
           retry: 0,
         },
       },
