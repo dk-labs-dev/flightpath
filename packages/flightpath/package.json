@@ -6,7 +6,7 @@
     "axe-core": "^4.14.0",
     "playwright": "^1.64.1",
     "typescript": "^5.7.2",
-    "vitest": "^3.0.0"
+    "vitest": "^4.1.12"
   },
   "exports": {
     "./daemon/stream-messages": "./src/daemon/stream-messages.ts",

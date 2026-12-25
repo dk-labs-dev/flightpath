@@ -6,3 +6,9 @@ packages:
 # binary; it is the only dependency that needs one.
 allowBuilds:
   esbuild: true
+
+# Held past the versions their ranges would otherwise settle on,
+# because the settled ones carry published security alerts.
+overrides:
+  cross-spawn@^7: ^7.1.1
+  minimatch@^10: ^11.0.8
