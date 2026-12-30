@@ -43,6 +43,7 @@ jobs:
     outputs:
       runners: ${{ steps.matrix.outputs.runners }}
       systems: ${{ steps.matrix.outputs.systems }}
+      shared-systems: ${{ steps.matrix.outputs.shared-systems }}
       main-matrix: ${{ steps.matrix.outputs.main-matrix }}
       code-changed: ${{ steps.changed.outputs.code-changed }}
     steps:
@@ -181,7 +182,8 @@ jobs:
           /tmp/gitleaks git --redact --log-opts="$FP_LOG_OPTS" .
   # Built once per system; the test jobs download the result instead
   # of each rebuilding it. The artifact only passes the build from
-  # this run to this run's test jobs, so it is kept for a day.
+  # this run to this run's test jobs, so it is kept for a day. macOS
+  # is not here: its job below builds in its own checkout instead.
   build:
     name: build (${{ matrix.os }})
     needs: prepare
@@ -190,7 +192,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: ${{ fromJSON(needs.prepare.outputs.systems) }}
+        os: ${{ fromJSON(needs.prepare.outputs.shared-systems) }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4
@@ -207,13 +209,13 @@ jobs:
           retention-days: 1
 
   # The main project, split across parallel jobs per system with
-  # Vitest's sharding: three shards on Linux, five on Windows and
-  # two on macOS. Workers are set per system: three on Linux, one on
-  # Windows and the default on macOS. On a loaded hosted Windows
-  # runner a worker's progress calls to the main Vitest process
-  # time out, which ends the job red with every test passed. One
-  # worker keeps the runner unloaded, and the extra shards make up
-  # the parallel work it gives up.
+  # Vitest's sharding: three shards on Linux and five on Windows.
+  # macOS runs the suite whole in its own job below. Workers are
+  # set per system: three on Linux and one on Windows. On a loaded
+  # hosted Windows runner a worker's progress calls to the main
+  # Vitest process time out, which ends the job red with every test
+  # passed. One worker keeps the runner unloaded, and the extra
+  # shards make up the parallel work it gives up.
   test-main:
     name: main (${{ matrix.os }}, shard ${{ matrix.shard }}/${{ matrix.total }})
     needs: [prepare, build]
@@ -248,8 +250,9 @@ jobs:
         if: ${{ !cancelled() }}
         uses: ./.github/actions/retry-summary
 
-  # The view package gets its own job: its suite is quick, and
-  # bundling it behind the main shards would delay its answer.
+  # The view package gets its own job on Linux and Windows: its
+  # suite is quick, and bundling it behind the main shards would
+  # delay its answer. On macOS it runs in the macOS job below.
   test-view:
     name: view (${{ matrix.os }})
     needs: [prepare, build]
@@ -258,7 +261,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: ${{ fromJSON(needs.prepare.outputs.systems) }}
+        os: ${{ fromJSON(needs.prepare.outputs.shared-systems) }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - uses: ./.github/actions/windows-scan-exclusions
@@ -285,9 +288,8 @@ jobs:
   # system, never beside other test files: a wall-clock budget
   # measured next to other work measures that work. They never
   # retry: a budget that passes only on a second try is exactly
-  # the drift the numbers are meant to show. Hosted macOS
-  # runners have no GPU, so the scroll-frame budgets are logged
-  # there but not asserted (FLIGHTPATH_NO_GPU).
+  # the drift the numbers are meant to show. On macOS they run
+  # as the last steps of the macOS job below instead.
   test-timing:
     name: timing (${{ matrix.os }})
     needs: [prepare, build]
@@ -296,7 +298,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: ${{ fromJSON(needs.prepare.outputs.systems) }}
+        os: ${{ fromJSON(needs.prepare.outputs.shared-systems) }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - uses: ./.github/actions/windows-scan-exclusions
@@ -315,13 +317,11 @@ jobs:
       - uses: ./.github/actions/playwright-browsers
         with:
           os: ${{ matrix.os }}
-      # Hosted Windows and macOS runners are shared and pause
-      # processes, so a missed bound there is logged above, not
-      # enforced; Linux enforces the bounds.
+      # Hosted Windows runners are shared and pause processes,
+      # so a missed bound there is logged above, not enforced;
+      # Linux enforces the bounds.
       - id: budgets
         continue-on-error: ${{ matrix.os != 'linux' }}
-        env:
-          FLIGHTPATH_NO_GPU: ${{ matrix.os == 'macos' && '1' || '' }}
         run: pnpm --filter @flightpath/flightpath exec vitest run --project budgets
       # The hook gate borrows the main project's settings, so its
       # no-retry rule is restated on the command line.
@@ -333,6 +333,70 @@ jobs:
           FLIGHTPATH_TIMING_GATE: "1"
         run: pnpm exec vitest run test/hook-script.test.ts -t "runs fast against a live daemon" --retry=0
       - if: ${{ matrix.os != 'linux' && (steps.budgets.outcome == 'failure' || steps.hook-gate.outcome == 'failure') }}
+        shell: bash
+        run: echo "A timing bound was missed on this hosted runner; it is logged above, not enforced." >> "$GITHUB_STEP_SUMMARY"
+
+  # macOS runs in one job of its own: the build, the main suite,
+  # the view suite and the timing checks run one after another in
+  # a single checkout, so a run waits for a macOS runner once
+  # instead of five times. The trade-off is time: the sections run
+  # in sequence, so the macOS answer takes longer to arrive. No
+  # artifact passes between sections; the build stays in the
+  # checkout the later sections run in. The steps after the first
+  # still run when an earlier one fails, so one run shows every
+  # section's result instead of only the first failure.
+  test-macos:
+    name: macos
+    needs: prepare
+    if: ${{ needs.prepare.outputs.code-changed == 'true' && contains(fromJSON(needs.prepare.outputs.systems), 'macos') }}
+    runs-on: ${{ fromJSON(needs.prepare.outputs.runners).macos }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: ./.github/actions/windows-scan-exclusions
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm -r run build
+      - uses: ./.github/actions/playwright-browsers
+        with:
+          os: macos
+      # The main suite runs whole here rather than in shards: the
+      # shards existed to run in parallel on separate runners, and
+      # this job has the one runner.
+      - env:
+          FLIGHTPATH_RETRIED_TESTS_FILE: ${{ runner.temp }}/retried-tests.txt
+        run: pnpm --filter @flightpath/flightpath exec vitest run --project main --reporter=default --reporter=../../scripts/retried-tests-reporter.mjs
+      - if: ${{ !cancelled() }}
+        env:
+          FLIGHTPATH_RETRIED_TESTS_FILE: ${{ runner.temp }}/retried-tests.txt
+        run: pnpm --filter @flightpath/view exec vitest run --reporter=default --reporter=../../scripts/retried-tests-reporter.mjs
+      - name: Name the tests that passed only on retry
+        if: ${{ !cancelled() }}
+        uses: ./.github/actions/retry-summary
+      # The timing checks run last, in their own steps, never beside
+      # other test files: the steps of one job run one at a time, so
+      # a wall-clock budget here still measures only its own work.
+      # Hosted macOS runners have no GPU and pause processes, so a
+      # missed bound is logged, not enforced, as in the timing job.
+      - id: budgets
+        if: ${{ !cancelled() }}
+        continue-on-error: true
+        env:
+          FLIGHTPATH_NO_GPU: "1"
+        run: pnpm --filter @flightpath/flightpath exec vitest run --project budgets
+      # The hook gate borrows the main project's settings, so its
+      # no-retry rule is restated on the command line.
+      - id: hook-gate
+        if: ${{ !cancelled() }}
+        continue-on-error: true
+        working-directory: packages/flightpath
+        env:
+          FLIGHTPATH_TIMING_GATE: "1"
+        run: pnpm exec vitest run test/hook-script.test.ts -t "runs fast against a live daemon" --retry=0
+      - if: ${{ steps.budgets.outcome == 'failure' || steps.hook-gate.outcome == 'failure' }}
         shell: bash
         run: echo "A timing bound was missed on this hosted runner; it is logged above, not enforced." >> "$GITHUB_STEP_SUMMARY"
 
@@ -386,6 +450,7 @@ jobs:
       - test-main
       - test-view
       - test-timing
+      - test-macos
       - node-lines
     if: ${{ always() }}
     runs-on: ubuntu-latest
