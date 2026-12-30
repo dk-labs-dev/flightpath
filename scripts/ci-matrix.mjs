@@ -18,9 +18,12 @@ const systems =
     ? ["linux"]
     : ["linux", "windows", "macos"];
 
-const shardsPerSystem = { linux: 3, windows: 5, macos: 2 };
+// macOS runs in a job of its own, so a run asks for a Mac once.
+const sharedSystems = systems.filter((os) => os !== "macos");
+
+const shardsPerSystem = { linux: 3, windows: 5 };
 const mainMatrix = [];
-for (const os of systems) {
+for (const os of sharedSystems) {
   for (let shard = 1; shard <= shardsPerSystem[os]; shard += 1) {
     mainMatrix.push({ os, shard, total: shardsPerSystem[os] });
   }
@@ -28,4 +31,5 @@ for (const os of systems) {
 
 console.log(`runners=${JSON.stringify(runners)}`);
 console.log(`systems=${JSON.stringify(systems)}`);
+console.log(`shared-systems=${JSON.stringify(sharedSystems)}`);
 console.log(`main-matrix=${JSON.stringify(mainMatrix)}`);
