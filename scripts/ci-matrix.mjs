@@ -18,9 +18,7 @@ const systems =
     ? ["linux"]
     : ["linux", "windows", "macos"];
 
-// The shared build and test jobs run on Linux and Windows only.
-// macOS runs in one job of its own, so a run asks for a macOS
-// runner once instead of once per shared job that covers it.
+// macOS runs in a job of its own, so a run asks for a Mac once.
 const sharedSystems = systems.filter((os) => os !== "macos");
 
 const shardsPerSystem = { linux: 3, windows: 5 };
