@@ -206,7 +206,8 @@ settings:
 
 overrides:
   cross-spawn@^7: ^7.1.1
-  minimatch@^10: ^11.0.8
+  js-yaml@^4: ^4.3.3
+  minimatch@^10: ^11.0.25
 
 importers:
   .:
@@ -1104,10 +1105,10 @@ packages:
       }
     engines: { node: ">=18.18" }
 
-  "@isaacs/nonrecursive-glob-match@1.1.10":
+  "@isaacs/nonrecursive-glob-match@1.1.14":
     resolution:
       {
-        integrity: sha512-pQMvZGBgtTvvolXXMI9LP5wlvBWgSXYV9tsjn46E7oh6+LSm+xKCLwBEGblk6XUlyjcbKd1m4khoIwaiMCXs+w==,
+        integrity: sha512-eqjzNmPw1AyLqUOgS+CPLPCYk05vmZ1yXZeUg+Mv0Fg2YTCtPWVT87/Mf9Ybmhdvp4MSpUQofsme45w6pj+p9Q==,
       }
 
   "@jridgewell/gen-mapping@0.3.13":
@@ -2934,10 +2935,10 @@ packages:
         integrity: sha512-RdJUflcE3cUzKiMqQgsCu06FPu9UdIJO0beYbPhHN4k6apgJtifcoCtT9bcxOpYBtpD2kCM6Sbzg4CausW/PKQ==,
       }
 
-  js-yaml@4.3.2:
+  js-yaml@4.3.3:
     resolution:
       {
-        integrity: sha512-SFNOvSJ+Dgf/9An904Yx+CgSlIPCkIpao4qo51lpee25TIRejdH3rhR4EZMGoNx3/TP3O+wzWuiTFl4sqbltzA==,
+        integrity: sha512-Ba8qCsNXxvfnGJyExbqwstn5IFwq8XC2HkzWmJasttDy0B+wDPhZ6CfwcSpSUcgjChic8VBPQG0yumFhofT0rQ==,
       }
     hasBin: true
 
@@ -3253,10 +3254,10 @@ packages:
         integrity: sha512-9Yubnt3e8A0OKwxYSXyhLymGW4sCufcLG6VdiDdUGVkPhpqLxlvP5vl1983gQjJl3tqbrM731mjaZaP68AgosQ==,
       }
 
-  minimatch@11.0.22:
+  minimatch@11.0.31:
     resolution:
       {
-        integrity: sha512-1/hfIjxy9W/DwrhEJSixQiEok82IMlLFK8Wsov3AkQrDz4nYD2jkRhSApxw0enJAodDGUf6Z14aS0IFj5f9SxA==,
+        integrity: sha512-0VVQGntbs5RFfnaw6ANgBB/l2Vxwxah4TK+yhXnTkpSpnQiBksd+msHqiZj3qhn3iTwZpFWTXZPfnOQCMTtcfA==,
       }
     engines: { node: 20 || >=22 }
 
@@ -4576,7 +4577,7 @@ snapshots:
       globals: 14.0.0
       ignore: 5.3.2
       import-fresh: 3.3.1
-      js-yaml: 4.3.2
+      js-yaml: 4.3.3
       minimatch: 3.1.5
       strip-json-comments: 3.1.1
     transitivePeerDependencies:
@@ -4609,7 +4610,7 @@ snapshots:
 
   "@humanwhocodes/retry@0.4.3": {}
 
-  "@isaacs/nonrecursive-glob-match@1.1.10": {}
+  "@isaacs/nonrecursive-glob-match@1.1.14": {}
 
   "@jridgewell/gen-mapping@0.3.13":
     dependencies:
@@ -4925,7 +4926,7 @@ snapshots:
       "@typescript-eslint/types": 8.72.0
       "@typescript-eslint/visitor-keys": 8.72.0
       debug: 4.4.3(supports-color@7.2.0)
-      minimatch: 11.0.22
+      minimatch: 11.0.31
       semver: 7.8.6
       tinyglobby: 0.2.17
       ts-api-utils: 2.5.0(typescript@5.9.3)
@@ -5785,7 +5786,7 @@ snapshots:
 
   js-tokens@4.0.0: {}
 
-  js-yaml@4.3.2:
+  js-yaml@4.3.3:
     dependencies:
       argparse: 2.0.1
 
@@ -5963,9 +5964,9 @@ snapshots:
 
   mdn-data@2.27.1: {}
 
-  minimatch@11.0.22:
+  minimatch@11.0.31:
     dependencies:
-      "@isaacs/nonrecursive-glob-match": 1.1.10
+      "@isaacs/nonrecursive-glob-match": 1.1.14
       brace-expansion: 5.1.6
 
   minimatch@3.1.5:
