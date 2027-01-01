@@ -486,23 +486,33 @@ describe("gap check", () => {
     expect(whole.stdout).toContain("gap check: no differences");
   });
 
+  // The three tests below read one recording three ways. The
+  // recording is built once and the script run once for all
+  // three; building and running per test made the last of them
+  // race the test timeout on a slow runner.
+  let realCheck: { status: number; stdout: string } | undefined;
+  function realRecordingCheck(): { status: number; stdout: string } {
+    if (realCheck === undefined) {
+      const { dataDir } = buildRealRecording();
+      realCheck = runGapCheck(dataDir, "sess-real");
+    }
+    return realCheck;
+  }
+
   it("counts turns around a compaction, a local command, a pause and a subagent result", () => {
-    const { dataDir } = buildRealRecording();
-    const whole = runGapCheck(dataDir, "sess-real");
+    const whole = realRecordingCheck();
     expect(whole.status).toBe(0);
     expect(whole.stdout).toContain("turns: recorded 3 · transcript 3");
   });
 
   it("counts steps and requests around a compaction, a local command, a pause and a subagent result", () => {
-    const { dataDir } = buildRealRecording();
-    const whole = runGapCheck(dataDir, "sess-real");
+    const whole = realRecordingCheck();
     expect(whole.stdout).toContain("steps: recorded 2 · transcript 2");
     expect(whole.stdout).toContain("requests: recorded 3 · transcript 3");
   });
 
   it("reports no differences around a compaction, a local command, a pause and a subagent result", () => {
-    const { dataDir } = buildRealRecording();
-    const whole = runGapCheck(dataDir, "sess-real");
+    const whole = realRecordingCheck();
     expect(whole.status).toBe(0);
     expect(whole.stdout).toContain("gap check: no differences");
   });
